@@ -64,6 +64,16 @@ double suma_fragmentacion = 0.0;
 double max_fragmentacion = 0.0;
 int muestras_fragmentacion = 0;
 
+/* Descarta caracteres sobrantes en stdin cuando el usuario escribe una linea muy larga */
+void limpiar_buffer_entrada(const char *linea) {
+    if (strchr(linea, '\n') == NULL) {
+        int c = getchar();
+        while (c != '\n' && c != EOF) {
+            c = getchar();
+        }
+    }
+}
+
 /* Lee el mecanismo de asignacion aceptando nombre o numero (1, 2 o 3) */
 int leer_mecanismo(void) {
     char linea[100];
