@@ -74,6 +74,34 @@ void limpiar_buffer_entrada(const char *linea) {
     }
 }
 
+/* Lee un entero valido dentro del rango [min, max] */
+int leer_entero(const char *mensaje, int min, int max) {
+    char linea[100];
+
+    while (1) {
+        printf("%s", mensaje);
+        if (fgets(linea, sizeof(linea), stdin) == NULL) {
+            printf("\nEntrada cerrada. Terminando programa.\n");
+            exit(1);
+        }
+        limpiar_buffer_entrada(linea);
+
+        errno = 0;
+        char *fin = NULL;
+        long valor = strtol(linea, &fin, 10);
+
+        if (fin != linea && errno == 0) {
+            while (*fin == ' ' || *fin == '\t' || *fin == '\r' || *fin == '\n') {
+                fin++;
+            }
+            if (*fin == '\0' && valor >= min && valor <= max) {
+                return (int)valor;
+            }
+        }
+        printf("  Entrada invalida. Ingrese un numero entero entre %d y %d.\n", min, max);
+    }
+}
+
 /* Lee el mecanismo de asignacion aceptando nombre o numero (1, 2 o 3) */
 int leer_mecanismo(void) {
     char linea[100];
