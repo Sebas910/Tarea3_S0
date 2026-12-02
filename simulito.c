@@ -134,3 +134,24 @@ int leer_mecanismo(void) {
         printf("  Opcion invalida. Escriba contigua, enlazada, indexada (o 1, 2, 3).\n");
     }
 }
+
+/* Calcula cuantos bloques de datos y de indice requiere un archivo segun el mecanismo */
+void calcular_bloques(Archivo *f) {
+    long long B = tam_bloque_bytes;
+
+    if (mecanismo == CONTIGUA) {
+        f->bloques_datos = (int)((f->tam_bytes + B - 1) / B);
+        f->bloques_indice = 0;
+    } else if (mecanismo == ENLAZADA) {
+        /* Cada bloque ocupa TAM_PUNTERO bytes para enlazar al siguiente bloque */
+        long long bytes_utiles = B - TAM_PUNTERO;
+        f->bloques_datos = (int)((f->tam_bytes + bytes_utiles - 1) / bytes_utiles);
+        f->bloques_indice = 0;
+    } else {
+        /* En indexada los bloques de datos guardan datos completos y los punteros van en bloques indice.
+         * Reservamos 1 puntero por bloque indice para encadenar otro bloque indice si el archivo es grande. */
+        int punteros_por_indice = (tam_bloque_bytes / TAM_PUNTERO) - 1;
+        f->bloques_datos = (int)((f->tam_bytes + B - 1) / B);
+        f->bloques_indice = (f->bloques_datos + punteros_por_indice - 1) / punteros_por_indice;
+    }
+}
