@@ -40,3 +40,26 @@ typedef struct {
     BloqueIndice *indice_inicial;   /* Primer bloque indice (indexada) */
     int activo;                     /* 1 si sigue en disco, 0 si fue eliminado */
 } Archivo;
+
+/* Variables globales del disco */
+int *disco = NULL;              /* -1 si esta libre, o el id del archivo dueno */
+int *siguiente_bloque = NULL;   /* Para enlazada: bloque fisico siguiente (-1 si es el ultimo) */
+int *tipo_bloque = NULL;        /* 0 = libre o datos, 1 = bloque indice */
+int total_bloques = 0;
+int tam_bloque_bytes = 0;
+int bloques_libres = 0;
+int mecanismo = 0;
+
+/* Registro dinamico de archivos */
+Archivo *archivos = NULL;
+int cant_archivos = 0;
+int capacidad_archivos = 0;
+
+/* Contadores y estadisticas de la simulacion */
+int total_creados = 0;
+int total_eliminados = 0;
+long long suma_accesos = 0;
+int cant_accesos = 0;
+double suma_fragmentacion = 0.0;
+double max_fragmentacion = 0.0;
+int muestras_fragmentacion = 0;
