@@ -63,3 +63,36 @@ int cant_accesos = 0;
 double suma_fragmentacion = 0.0;
 double max_fragmentacion = 0.0;
 int muestras_fragmentacion = 0;
+
+/* Lee el mecanismo de asignacion aceptando nombre o numero (1, 2 o 3) */
+int leer_mecanismo(void) {
+    char linea[100];
+    char opcion[32];
+    char extra;
+
+    while (1) {
+        printf("Mecanismo de asignacion (1: contigua, 2: enlazada, 3: indexada): ");
+        if (fgets(linea, sizeof(linea), stdin) == NULL) {
+            printf("\nEntrada cerrada. Terminando programa.\n");
+            exit(1);
+        }
+        limpiar_buffer_entrada(linea);
+
+        if (sscanf(linea, "%31s %c", opcion, &extra) == 1) {
+            for (int i = 0; opcion[i] != '\0'; i++) {
+                opcion[i] = (char)tolower((unsigned char)opcion[i]);
+            }
+
+            if (strcmp(opcion, "contigua") == 0 || strcmp(opcion, "1") == 0) {
+                return CONTIGUA;
+            }
+            if (strcmp(opcion, "enlazada") == 0 || strcmp(opcion, "2") == 0) {
+                return ENLAZADA;
+            }
+            if (strcmp(opcion, "indexada") == 0 || strcmp(opcion, "3") == 0) {
+                return INDEXADA;
+            }
+        }
+        printf("  Opcion invalida. Escriba contigua, enlazada, indexada (o 1, 2, 3).\n");
+    }
+}
