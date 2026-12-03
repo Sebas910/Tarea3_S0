@@ -314,3 +314,33 @@ void liberar_archivo(Archivo *f) {
     bloques_libres += (f->bloques_datos + f->bloques_indice);
     f->activo = 0;
 }
+
+/* Calcula la dispersion de huecos libres: % de bloques libres fuera del hueco contiguo mas grande.
+ * En asignacion contigua este porcentaje corresponde directamente a la fragmentacion externa. */
+double calcular_fragmentacion(int *cant_huecos, int *hueco_mayor) {
+    int huecos = 0;
+    int seguidos = 0;
+    int mayor = 0;
+
+    for (int i = 0; i < total_bloques; i++) {
+        if (disco[i] == -1) {
+            if (seguidos == 0) {
+                huecos++;
+            }
+            seguidos++;
+            if (seguidos > mayor) {
+                mayor = seguidos;
+            }
+        } else {
+            seguidos = 0;
+        }
+    }
+
+    *cant_huecos = huecos;
+    *hueco_mayor = mayor;
+
+    if (bloques_libres == 0) {
+        return 0.0;
+    }
+    return 100.0 * (double)(bloques_libres - mayor) / (double)bloques_libres;
+}
