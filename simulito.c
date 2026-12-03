@@ -344,3 +344,62 @@ double calcular_fragmentacion(int *cant_huecos, int *hueco_mayor) {
     }
     return 100.0 * (double)(bloques_libres - mayor) / (double)bloques_libres;
 }
+
+/* Guarda una muestra actual de fragmentacion externa para las estadisticas */
+void registrar_fragmentacion(void) {
+    int huecos = 0;
+    int mayor = 0;
+    double valor = calcular_fragmentacion(&huecos, &mayor);
+
+    if (mecanismo != CONTIGUA) {
+        /* En enlazada e indexada no hay fragmentacion externa porque cualquier bloque libre sirve */
+        valor = 0.0;
+    }
+
+    suma_fragmentacion += valor;
+    if (valor > max_fragmentacion) {
+        max_fragmentacion = valor;
+    }
+    muestras_fragmentacion++;
+}
+
+/* Muestra un resumen rapido del estado actual del disco */
+void mostrar_estado_disco(void) {
+    int huecos = 0;
+    int mayor = 0;
+    double disp = calcular_fragmentacion(&huecos, &mayor);
+
+    if (mecanismo == CONTIGUA) {
+        printf("   [Disco] libres: %d/%d | huecos: %d | hueco mayor: %d | frag. externa: %.1f%%\n",
+               bloques_libres, total_bloques, huecos, mayor, disp);
+    } else {
+        printf("   [Disco] libres: %d/%d | huecos: %d | hueco mayor: %d | frag. externa: 0.0%% (dispersion huecos: %.1f%%)\n",
+               bloques_libres, total_bloques, huecos, mayor, disp);
+    }
+}
+
+/* Imprime el mapa visual de bloques en consola cuando el disco no es demasiado grande */
+void mostrar_mapa_disco(void) {
+    if (total_bloques > MAX_MAPA) {
+        return;
+    }
+
+    if (mecanismo == INDEXADA) {
+        printf("   Mapa (. libre, A-Z datos, a-z indice): ");
+    } else {
+        printf("   Mapa (. libre, A-Z archivo): ");
+    }
+
+    for (int i = 0; i < total_bloques; i++) {
+        if (disco[i] == -1) {
+            putchar('.');
+        } else {
+            char letra_base = 'A';
+            if (tipo_bloque[i] == 1) {
+                letra_base = 'a';
+            }
+            putchar(letra_base + ((disco[i] - 1) % 26));
+        }
+    }
+    printf("\n");
+}
