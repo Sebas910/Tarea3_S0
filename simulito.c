@@ -449,3 +449,237 @@ void mostrar_ubicacion_archivo(Archivo *f) {
         printf("\n");
     }
 }
+
+/* Escoge al azar el indice de un archivo activo en el arreglo archivos[]; retorna -1 si no hay */
+int elegir_archivo_activo(void) {
+    int total_activos = 0;
+    for (int i = 0; i < cant_archivos; i++) {
+        if (archivos[i].activo) {
+            total_activos++;
+        }
+    }
+    if (total_activos == 0) {
+        return -1;
+    }
+
+    int elegido = rand() % total_activos;
+    int contador = 0;
+    for (int i = 0; i < cant_archivos; i++) {
+        if (archivos[i].activo) {
+            if (contador == elegido) {
+                return i;
+            }
+            contador++;
+        }
+    }
+    return -1;
+}
+
+/* Crea un archivo de tamano aleatorio y lo asigna en el disco. Retorna 1 si pudo, 0 si fallo. */
+int crear_archivo(int tiempo, int min_kb, int max_kb, int *sig_id, char *motivo_fin) {
+    if (cant_archivos == capacidad_archivos) {
+        if (capacidad_archivos == 0) {
+            capacidad_archivos = 64;
+        } else {
+            capacidad_archivos *= 2;
+        }
+        Archivo *nuevo_arreglo = realloc(archivos, sizeof(Archivo) * (size_t)capacidad_archivos);
+        if (nuevo_arreglo == NULL) {
+            perror("realloc");
+            exit(1);
+        }
+        archivos = nuevo_arreglo;
+    }
+
+    Archivo *f = &archivos[cant_archivos];
+    memset(f, 0, sizeof(Archivo));
+    f->id = *sig_id;
+    f->tam_kb = min_kb + (int)aleatorio_hasta((long long)(max_kb - min_kb + 1));
+    f->tam_bytes = (long long)f->tam_kb * 1024LL;
+    calcular_bloques(f);
+
+    if (!asignar_archivo(f)) {
+        printf("[t=%ds] No se pudo crear Archivo %d (%d KB, requiere %d bloques)\n",
+               tiempo, f->id, f->tam_kb, f->bloques_datos + f->bloques_indice);
+        mostrar_estado_disco();
+        if (f->bloques_datos + f->bloques_indice > bloques_libres) {
+            strcpy(motivo_fin, "no existe espacio suficiente en el disco");
+        } else {
+            strcpy(motivo_fin, "la fragmentacion externa impidio la asignacion contigua");
+        }
+        return 0;
+    }
+
+    f->activo = 1;
+    cant_archivos++;
+    (*sig_id)++;
+    total_creados++;
+    registrar_fragmentacion();
+
+    if (mecanismo == CONTIGUA) {
+        printf("[t=%ds] [CREAR] Archivo %d (%d KB): %d bloques de datos\n",
+               tiempo, f->id, f->tam_kb, f->bloques_datos);
+    } else if (mecanismo == ENLAZADA) {
+        printf("[t=%ds] [CREAR] Archivo %d (%d KB): %d bloques (%d bytes/bloque para puntero)\n",
+               tiempo, f->id, f->tam_kb, f->bloques_datos, TAM_PUNTERO);
+    } else {
+        printf("[t=%ds] [CREAR] Archivo %d (%d KB): %d bloques de datos + %d bloques indice\n",
+               tiempo, f->id, f->tam_kb, f->bloques_datos, f->bloques_indice);
+    }
+
+    mostrar_ubicacion_archivo(f);
+    mostrar_estado_disco();
+    mostrar_mapa_disco();
+    return 1;
+}
+
+/* Elimina un archivo activo al azar liberando sus bloques */
+void eliminar_archivo_aleatorio(void) {
+    int idx = elegir_archivo_activo();
+    if (idx < 0) {
+        printf("[ELIMINAR] No hay archivos activos para eliminar.\n");
+        return;
+    }
+
+    Archivo *f = &archivos[idx];
+    printf("[ELIMINAR] Archivo %d (%d KB): libera %d bloques\n",
+           f->id, f->tam_kb, f->bloques_datos + f->bloques_indice);
+    liberar_archivo(f);
+    total_eliminados++;
+    registrar_fragmentacion();
+}
+
+/* Simula el acceso a una posicion logica (en bytes) de un archivo aleatorio,
+ * localizando el bloque fisico real y contando los accesos a disco segun el mecanismo */
+void simular_acceso(void) {
+    int idx = elegir_archivo_activo();
+    if (idx < 0) {
+        printf("[ACCESO] No hay archivos activos para consultar.\n");
+        return;
+    }
+
+    Archivo *f = &archivos[idx];
+    long long pos_logica = aleatorio_hasta(f->tam_bytes);
+    long long bytes_utiles = tam_bloque_bytes;
+    if (mecanismo == ENLAZADA) {
+        bytes_utiles = tam_bloque_bytes - TAM_PUNTERO;
+    }
+
+    int bloque_logico = (int)(pos_logica / bytes_utiles);
+    long long desplazamiento = pos_logica % bytes_utiles;
+    int bloque_fisico = -1;
+    int accesos = 0;
+
+    if (mecanismo == CONTIGUA) {
+        /* Acceso directo: solo se calcula inicio + bloque_logico y se lee 1 bloque en disco */
+        bloque_fisico = f->bloque_inicio + bloque_logico;
+        accesos = 1;
+
+        printf("[ACCESO] Archivo %d (%d KB): pos. logica %lld bytes (bloque logico %d, desp. %lld) "
+               "-> bloque fisico %d | accesos: %d (directo)\n",
+               f->id, f->tam_kb, pos_logica, bloque_logico, desplazamiento, bloque_fisico, accesos);
+    } else if (mecanismo == ENLAZADA) {
+        /* Se debe recorrer la cadena desde el primer bloque siguiendo los punteros */
+        int actual = f->bloque_inicio;
+        int saltos = 0;
+        accesos = 1; /* lectura del primer bloque */
+
+        for (int paso = 0; paso < bloque_logico; paso++) {
+            if (actual == -1) {
+                break;
+            }
+            actual = siguiente_bloque[actual];
+            saltos++;
+            accesos++; /* cada salto lee el siguiente bloque de la cadena */
+        }
+        bloque_fisico = actual;
+
+        printf("[ACCESO] Archivo %d (%d KB): pos. logica %lld bytes (bloque logico %d, desp. %lld) "
+               "-> bloque fisico %d | accesos: %d (%d saltos en cadena)\n",
+               f->id, f->tam_kb, pos_logica, bloque_logico, desplazamiento, bloque_fisico, accesos, saltos);
+    } else {
+        /* Se leen los bloques indice necesarios hasta encontrar el puntero y luego el bloque de datos */
+        BloqueIndice *bi = f->indice_inicial;
+        int restante = bloque_logico;
+        int indices_leidos = 0;
+
+        while (bi != NULL) {
+            accesos++;
+            indices_leidos++;
+            if (restante < bi->usados) {
+                bloque_fisico = bi->punteros[restante];
+                accesos++; /* acceso final al bloque fisico de datos */
+                break;
+            }
+            restante -= bi->usados;
+            bi = bi->siguiente;
+        }
+
+        printf("[ACCESO] Archivo %d (%d KB): pos. logica %lld bytes (bloque logico %d, desp. %lld) "
+               "-> bloque fisico %d | accesos: %d (%d indice(s) + 1 datos)\n",
+               f->id, f->tam_kb, pos_logica, bloque_logico, desplazamiento,
+               bloque_fisico, accesos, indices_leidos);
+    }
+
+    suma_accesos += accesos;
+    cant_accesos++;
+}
+
+/* Imprime las estadisticas finales al terminar la simulacion */
+void mostrar_estadisticas(const char *motivo_fin) {
+    int huecos = 0;
+    int mayor = 0;
+    int bloques_datos_usados = 0;
+    int bloques_indice_usados = 0;
+    int activos = 0;
+
+    for (int i = 0; i < cant_archivos; i++) {
+        if (archivos[i].activo) {
+            activos++;
+            bloques_datos_usados += archivos[i].bloques_datos;
+            bloques_indice_usados += archivos[i].bloques_indice;
+        }
+    }
+
+    int usados = total_bloques - bloques_libres;
+    double porcentaje_uso = 100.0 * (double)usados / (double)total_bloques;
+    double disp_final = calcular_fragmentacion(&huecos, &mayor);
+    double frag_promedio = 0.0;
+    if (muestras_fragmentacion > 0) {
+        frag_promedio = suma_fragmentacion / muestras_fragmentacion;
+    }
+
+    printf("\n================ ESTADISTICAS FINALES ================\n");
+    printf("Motivo de termino: %s\n", motivo_fin);
+    printf("Utilizacion del disco: %d/%d bloques (%.1f%%)\n",
+           usados, total_bloques, porcentaje_uso);
+    printf("  - Bloques de datos ocupados: %d\n", bloques_datos_usados);
+    if (mecanismo == INDEXADA) {
+        printf("  - Bloques indice ocupados:   %d\n", bloques_indice_usados);
+    }
+    if (mecanismo == ENLAZADA) {
+        printf("  - Espacio en punteros:       %lld bytes (%d bloques x %d bytes)\n",
+               (long long)usados * TAM_PUNTERO, usados, TAM_PUNTERO);
+    }
+    printf("Archivos creados: %d | eliminados: %d | activos al final: %d\n",
+           total_creados, total_eliminados, activos);
+
+    if (mecanismo == CONTIGUA) {
+        printf("Fragmentacion externa final: %.1f%% (%d huecos, hueco mayor = %d bloques, %d libres)\n",
+               disp_final, huecos, mayor, bloques_libres);
+        printf("Fragmentacion externa historica: promedio = %.1f%%, maxima = %.1f%%\n",
+               frag_promedio, max_fragmentacion);
+    } else {
+        printf("Fragmentacion externa: 0.0%% (no aplica en este mecanismo)\n");
+        printf("  - Dispersion de huecos libres al final: %.1f%% (%d huecos, hueco mayor = %d, %d libres)\n",
+               disp_final, huecos, mayor, bloques_libres);
+    }
+
+    if (cant_accesos > 0) {
+        printf("Accesos simulados: %d | promedio de accesos por busqueda: %.2f\n",
+               cant_accesos, (double)suma_accesos / cant_accesos);
+    } else {
+        printf("No se alcanzaron a realizar accesos (la simulacion termino antes de los 30s).\n");
+    }
+    printf("======================================================\n");
+}
