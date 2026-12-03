@@ -403,3 +403,49 @@ void mostrar_mapa_disco(void) {
     }
     printf("\n");
 }
+
+/* Muestra en que bloques fisicos quedo guardado un archivo */
+void mostrar_ubicacion_archivo(Archivo *f) {
+    if (mecanismo == CONTIGUA) {
+        printf("   Ubicacion Archivo %d: bloques %d..%d (contiguos)\n",
+               f->id, f->bloque_inicio, f->bloque_inicio + f->bloques_datos - 1);
+    } else if (mecanismo == ENLAZADA) {
+        printf("   Ubicacion Archivo %d (cadena):", f->id);
+        int b = f->bloque_inicio;
+        int mostrados = 0;
+        while (b != -1 && mostrados < 12) {
+            if (mostrados == 0) {
+                printf(" %d", b);
+            } else {
+                printf(" -> %d", b);
+            }
+            b = siguiente_bloque[b];
+            mostrados++;
+        }
+        if (b != -1) {
+            printf(" -> ...");
+        }
+        printf("\n");
+    } else {
+        printf("   Ubicacion Archivo %d: indices =", f->id);
+        BloqueIndice *bi = f->indice_inicial;
+        while (bi != NULL) {
+            printf(" %d", bi->bloque_fisico);
+            bi = bi->siguiente;
+        }
+        printf(" | datos =");
+        bi = f->indice_inicial;
+        int mostrados = 0;
+        while (bi != NULL && mostrados < 12) {
+            for (int k = 0; k < bi->usados && mostrados < 12; k++) {
+                printf(" %d", bi->punteros[k]);
+                mostrados++;
+            }
+            bi = bi->siguiente;
+        }
+        if (f->bloques_datos > 12) {
+            printf(" ...");
+        }
+        printf("\n");
+    }
+}
