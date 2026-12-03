@@ -275,3 +275,42 @@ int asignar_archivo(Archivo *f) {
     bloques_libres -= requeridos;
     return 1;
 }
+
+/* Libera los bloques de disco y la memoria asociada a un archivo */
+void liberar_archivo(Archivo *f) {
+    if (mecanismo == CONTIGUA) {
+        for (int k = 0; k < f->bloques_datos; k++) {
+            disco[f->bloque_inicio + k] = -1;
+            tipo_bloque[f->bloque_inicio + k] = 0;
+        }
+    } else if (mecanismo == ENLAZADA) {
+        int b = f->bloque_inicio;
+        while (b != -1) {
+            int sig = siguiente_bloque[b];
+            disco[b] = -1;
+            siguiente_bloque[b] = -1;
+            tipo_bloque[b] = 0;
+            b = sig;
+        }
+    } else {
+        BloqueIndice *bi = f->indice_inicial;
+        while (bi != NULL) {
+            for (int k = 0; k < bi->usados; k++) {
+                int bloque_dato = bi->punteros[k];
+                disco[bloque_dato] = -1;
+                tipo_bloque[bloque_dato] = 0;
+            }
+            disco[bi->bloque_fisico] = -1;
+            tipo_bloque[bi->bloque_fisico] = 0;
+
+            BloqueIndice *sig = bi->siguiente;
+            free(bi->punteros);
+            free(bi);
+            bi = sig;
+        }
+        f->indice_inicial = NULL;
+    }
+
+    bloques_libres += (f->bloques_datos + f->bloques_indice);
+    f->activo = 0;
+}
