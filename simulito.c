@@ -155,3 +155,123 @@ void calcular_bloques(Archivo *f) {
         f->bloques_indice = (f->bloques_datos + punteros_por_indice - 1) / punteros_por_indice;
     }
 }
+
+
+/* Asigna bloques en el disco al archivo f. Retorna 1 si tuvo exito o 0 si no se pudo. */
+int asignar_archivo(Archivo *f) {
+    int requeridos = f->bloques_datos + f->bloques_indice;
+    if (requeridos > bloques_libres) {
+        return 0;
+    }
+
+    if (mecanismo == CONTIGUA) {
+        /* Busqueda First-Fit: primer hueco contiguo donde quepa el archivo */
+        int seguidos = 0;
+        int inicio = -1;
+
+        for (int i = 0; i < total_bloques; i++) {
+            if (disco[i] == -1) {
+                if (seguidos == 0) {
+                    inicio = i;
+                }
+                seguidos++;
+                if (seguidos == f->bloques_datos) {
+                    break;
+                }
+            } else {
+                seguidos = 0;
+            }
+        }
+
+        if (seguidos < f->bloques_datos) {
+            /* Hay bloques libres suficientes, pero estan fragmentados */
+            return 0;
+        }
+
+        f->bloque_inicio = inicio;
+        for (int k = 0; k < f->bloques_datos; k++) {
+            disco[inicio + k] = f->id;
+            tipo_bloque[inicio + k] = 0;
+        }
+    } else if (mecanismo == ENLAZADA) {
+        /* Se toman los bloques libres disponibles y se enlazan en siguiente_bloque[] */
+        int asignados = 0;
+        int anterior = -1;
+        f->bloque_inicio = -1;
+
+        for (int i = 0; i < total_bloques && asignados < f->bloques_datos; i++) {
+            if (disco[i] == -1) {
+                disco[i] = f->id;
+                tipo_bloque[i] = 0;
+                siguiente_bloque[i] = -1;
+
+                if (anterior == -1) {
+                    f->bloque_inicio = i;
+                } else {
+                    siguiente_bloque[anterior] = i;
+                }
+                anterior = i;
+                asignados++;
+            }
+        }
+    } else {
+        /* Asignacion indexada: primero se reservan los bloques indice y luego los de datos */
+        int punteros_por_indice = (tam_bloque_bytes / TAM_PUNTERO) - 1;
+        int pos = 0;
+        BloqueIndice *primero = NULL;
+        BloqueIndice *ultimo = NULL;
+
+        for (int idx = 0; idx < f->bloques_indice; idx++) {
+            while (pos < total_bloques && disco[pos] != -1) {
+                pos++;
+            }
+
+            disco[pos] = f->id;
+            tipo_bloque[pos] = 1;
+
+            BloqueIndice *nuevo = malloc(sizeof(BloqueIndice));
+            if (nuevo == NULL) {
+                perror("malloc");
+                exit(1);
+            }
+            nuevo->punteros = malloc(sizeof(int) * (size_t)punteros_por_indice);
+            if (nuevo->punteros == NULL) {
+                perror("malloc");
+                exit(1);
+            }
+            nuevo->bloque_fisico = pos;
+            nuevo->usados = 0;
+            nuevo->siguiente = NULL;
+
+            if (primero == NULL) {
+                primero = nuevo;
+            } else {
+                ultimo->siguiente = nuevo;
+            }
+            ultimo = nuevo;
+            pos++;
+        }
+
+        /* Ahora asignamos los bloques de datos y guardamos sus direcciones en los bloques indice */
+        BloqueIndice *actual = primero;
+        int datos_asignados = 0;
+
+        for (int i = 0; i < total_bloques && datos_asignados < f->bloques_datos; i++) {
+            if (disco[i] == -1) {
+                disco[i] = f->id;
+                tipo_bloque[i] = 0;
+
+                if (actual->usados == punteros_por_indice) {
+                    actual = actual->siguiente;
+                }
+                actual->punteros[actual->usados] = i;
+                actual->usados++;
+                datos_asignados++;
+            }
+        }
+        f->indice_inicial = primero;
+    }
+
+    bloques_libres -= requeridos;
+    return 1;
+}
