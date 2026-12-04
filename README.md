@@ -11,7 +11,7 @@ Universidad Diego Portales — Ingeniería Civil en Informática y Telecomunicac
 
 ## Video de demostración
 
-- Enlace al video (Drive / YouTube): _(en proceso mi wachito lindo)_
+- Enlace al video (Drive / YouTube):[ _(lINK VIDEO)_](https://drive.google.com/file/d/1ArpLG0AoVaGqR8-UFdETEqvN_FVxtdO2/view?usp=sharing)
 
 ## Requisitos y compilación
 
