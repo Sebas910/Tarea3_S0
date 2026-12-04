@@ -6,9 +6,9 @@
  * mecanismos de asignacion contigua, enlazada e indexada.
  *
  * Compilacion:
- *   gcc -Wall -Wextra -std=c17 simulador.c -o simulador -lpthread
+ *   gcc -Wall -Wextra -std=c17 simulito.c -o simulito -lpthread
  * Ejecucion:
- *   ./simulador
+ *   ./simulito
  */
 
 #include <ctype.h>
@@ -19,13 +19,18 @@
 #include <time.h>
 #include <unistd.h>
 
-/* Estructuras de datos que se ocuparan en el codigo */
+#define TAM_PUNTERO 4      /* Tamano de un puntero a bloque en bytes (32 bits) */
+#define MAX_MAPA 256       /* Limite de bloques para imprimir el mapa visual */
+
+#define CONTIGUA 1
+#define ENLAZADA 2
+#define INDEXADA 3
 
 /* Bloque indice usado en asignacion indexada (encadenable si el archivo es grande) */
 typedef struct BloqueIndice {
     int bloque_fisico;              /* Numero de bloque fisico en el disco */
     int *punteros;                  /* Arreglo con bloques fisicos de datos */
-    int usados;                     /* Cantidad de punteros ocupados en este bloque */
+    int usados;                     /* Cantidad de punteros ocupados en este bloque */       
     struct BloqueIndice *siguiente; /* Siguiente bloque indice si no alcanza con uno */
 } BloqueIndice;
 
@@ -46,7 +51,7 @@ int *disco = NULL;              /* -1 si esta libre, o el id del archivo dueno *
 int *siguiente_bloque = NULL;   /* Para enlazada: bloque fisico siguiente (-1 si es el ultimo) */
 int *tipo_bloque = NULL;        /* 0 = libre o datos, 1 = bloque indice */
 int total_bloques = 0;
-int tam_bloque_bytes = 0;
+int tam_bloque_bytes = 0;                                          
 int bloques_libres = 0;
 int mecanismo = 0;
 
@@ -63,6 +68,13 @@ int cant_accesos = 0;
 double suma_fragmentacion = 0.0;
 double max_fragmentacion = 0.0;
 int muestras_fragmentacion = 0;
+
+/* Genera un entero aleatorio en [0, limite - 1] incluso si el archivo es grande */
+long long aleatorio_hasta(long long limite) {
+    unsigned long long r = (unsigned long long)rand() * ((unsigned long long)RAND_MAX + 1ULL)
+                         + (unsigned long long)rand();
+    return (long long)(r % (unsigned long long)limite);
+}
 
 /* Descarta caracteres sobrantes en stdin cuando el usuario escribe una linea muy larga */
 void limpiar_buffer_entrada(const char *linea) {
@@ -140,22 +152,21 @@ void calcular_bloques(Archivo *f) {
     long long B = tam_bloque_bytes;
 
     if (mecanismo == CONTIGUA) {
-        f->bloques_datos = (int)((f->tam_bytes + B - 1) / B);
+        f->bloques_datos = (int)((f->tam_bytes + B - 1) / B); // sirve para poder asignar un bloque mas si el archivo no es multiplo de B en su tamanio
         f->bloques_indice = 0;
     } else if (mecanismo == ENLAZADA) {
         /* Cada bloque ocupa TAM_PUNTERO bytes para enlazar al siguiente bloque */
         long long bytes_utiles = B - TAM_PUNTERO;
-        f->bloques_datos = (int)((f->tam_bytes + bytes_utiles - 1) / bytes_utiles);
+        f->bloques_datos = (int)((f->tam_bytes + bytes_utiles - 1) / bytes_utiles); //para saber caunto bloques ocupar 
         f->bloques_indice = 0;
     } else {
         /* En indexada los bloques de datos guardan datos completos y los punteros van en bloques indice.
          * Reservamos 1 puntero por bloque indice para encadenar otro bloque indice si el archivo es grande. */
-        int punteros_por_indice = (tam_bloque_bytes / TAM_PUNTERO) - 1;
+        int punteros_por_indice = (tam_bloque_bytes / TAM_PUNTERO) - 1; // ese 1 que restamos es el puntero reservado a otro bloque indice
         f->bloques_datos = (int)((f->tam_bytes + B - 1) / B);
-        f->bloques_indice = (f->bloques_datos + punteros_por_indice - 1) / punteros_por_indice;
+        f->bloques_indice = (f->bloques_datos + punteros_por_indice - 1) / punteros_por_indice; //se calcula de la misma manera que la cantidad de bloques necesarios para un archivo
     }
 }
-
 
 /* Asigna bloques en el disco al archivo f. Retorna 1 si tuvo exito o 0 si no se pudo. */
 int asignar_archivo(Archivo *f) {
@@ -170,7 +181,7 @@ int asignar_archivo(Archivo *f) {
         int inicio = -1;
 
         for (int i = 0; i < total_bloques; i++) {
-            if (disco[i] == -1) {
+            if (disco[i] == -1) { // quiere decir bloque libre 
                 if (seguidos == 0) {
                     inicio = i;
                 }
@@ -190,7 +201,7 @@ int asignar_archivo(Archivo *f) {
 
         f->bloque_inicio = inicio;
         for (int k = 0; k < f->bloques_datos; k++) {
-            disco[inicio + k] = f->id;
+            disco[inicio + k] = f->id; 
             tipo_bloque[inicio + k] = 0;
         }
     } else if (mecanismo == ENLAZADA) {
@@ -208,7 +219,7 @@ int asignar_archivo(Archivo *f) {
                 if (anterior == -1) {
                     f->bloque_inicio = i;
                 } else {
-                    siguiente_bloque[anterior] = i;
+                    siguiente_bloque[anterior] = i; // en la posicion del bloque anterior, asigno el valor del siguiente salto que debe hacer
                 }
                 anterior = i;
                 asignados++;
@@ -216,7 +227,7 @@ int asignar_archivo(Archivo *f) {
         }
     } else {
         /* Asignacion indexada: primero se reservan los bloques indice y luego los de datos */
-        int punteros_por_indice = (tam_bloque_bytes / TAM_PUNTERO) - 1;
+        int punteros_por_indice = (tam_bloque_bytes / TAM_PUNTERO) - 1; //el 1 que restamos es el puntero al siguiente bloque indice
         int pos = 0;
         BloqueIndice *primero = NULL;
         BloqueIndice *ultimo = NULL;
@@ -264,7 +275,7 @@ int asignar_archivo(Archivo *f) {
                 if (actual->usados == punteros_por_indice) {
                     actual = actual->siguiente;
                 }
-                actual->punteros[actual->usados] = i;
+                actual->punteros[actual->usados] = i; //asignamos al arreglo de punteros el bloque de datos al que apunta
                 actual->usados++;
                 datos_asignados++;
             }
@@ -337,7 +348,7 @@ double calcular_fragmentacion(int *cant_huecos, int *hueco_mayor) {
     }
 
     *cant_huecos = huecos;
-    *hueco_mayor = mayor;
+    *hueco_mayor = mayor; //mayor representa la mayor cantidad de bloques continuos (no fragmentados)
 
     if (bloques_libres == 0) {
         return 0.0;
@@ -462,7 +473,7 @@ int elegir_archivo_activo(void) {
         return -1;
     }
 
-    int elegido = rand() % total_activos;
+    int elegido = rand() % total_activos; //aqui elegimos exactamente el archivo que vamos a eliminar
     int contador = 0;
     for (int i = 0; i < cant_archivos; i++) {
         if (archivos[i].activo) {
@@ -483,7 +494,7 @@ int crear_archivo(int tiempo, int min_kb, int max_kb, int *sig_id, char *motivo_
         } else {
             capacidad_archivos *= 2;
         }
-        Archivo *nuevo_arreglo = realloc(archivos, sizeof(Archivo) * (size_t)capacidad_archivos);
+        Archivo *nuevo_arreglo = realloc(archivos, sizeof(Archivo) * (size_t)capacidad_archivos); //permite modificar el tamanio en tiempo de ejecucion
         if (nuevo_arreglo == NULL) {
             perror("realloc");
             exit(1);
@@ -686,6 +697,11 @@ void mostrar_estadisticas(const char *motivo_fin) {
 
 
 
+
+
+
+
+
 int main(void) {
     const char *nombre_mecanismo[] = {"", "contigua", "enlazada", "indexada"};
 
@@ -774,4 +790,3 @@ int main(void) {
 
     return 0;
 }
-
