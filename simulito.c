@@ -683,3 +683,95 @@ void mostrar_estadisticas(const char *motivo_fin) {
     }
     printf("======================================================\n");
 }
+
+
+
+int main(void) {
+    const char *nombre_mecanismo[] = {"", "contigua", "enlazada", "indexada"};
+
+    srand((unsigned int)time(NULL)); //inicializa la semilla para generar numeros aleatorios
+
+    printf("=== Simulador de Asignacion de Archivos (SO - UDP) ===\n\n");
+
+    /* usamos las funciones que definimos arriba para leer la entrada de consola */
+    int tam_disco_mb = leer_entero("Tamano del disco (MB, 1 a 1024): ", 1, 1024);
+    int tam_bloque_kb = leer_entero("Tamano de cada bloque (KB, 1 a 1024): ", 1, 1024);
+    mecanismo = leer_mecanismo();
+
+    tam_bloque_bytes = tam_bloque_kb * 1024;
+    total_bloques = (tam_disco_mb * 1024) / tam_bloque_kb;
+    int sobrante_kb = (tam_disco_mb * 1024) % tam_bloque_kb;
+    int disco_util_kb = total_bloques * tam_bloque_kb;
+
+    if (sobrante_kb > 0) {
+        printf("  Aviso: %d KB sobrantes no completan un bloque de %d KB y no se utilizaran.\n",
+               sobrante_kb, tam_bloque_kb);
+    }
+
+    int min_kb = leer_entero("Tamano minimo de archivo (KB): ", 1, disco_util_kb);
+    int max_kb = leer_entero("Tamano maximo de archivo (KB): ", min_kb, disco_util_kb);
+
+    /* Inicializar estructuras del disco */
+    disco = malloc(sizeof(int) * (size_t)total_bloques);
+    siguiente_bloque = malloc(sizeof(int) * (size_t)total_bloques);
+    tipo_bloque = malloc(sizeof(int) * (size_t)total_bloques);
+    if (disco == NULL || siguiente_bloque == NULL || tipo_bloque == NULL) {
+        perror("malloc");
+        exit(1);
+    }
+
+    for (int i = 0; i < total_bloques; i++) {
+        disco[i] = -1;
+        siguiente_bloque[i] = -1;
+        tipo_bloque[i] = 0;
+    }
+    bloques_libres = total_bloques;
+
+    printf("\nDisco inicializado: %d MB -> %d bloques de %d KB (%d KB utiles).\n",
+           tam_disco_mb, total_bloques, tam_bloque_kb, disco_util_kb);
+    printf("Mecanismo seleccionado: %s | Rango de archivos: %d a %d KB.\n\n",
+           nombre_mecanismo[mecanismo], min_kb, max_kb);
+
+    int sig_id = 1;
+    char motivo_fin[128] = "";
+
+    /* Ciclo principal: avanza 1 segundo real por iteracion, con esto simulamos el paso del time */
+    for (int tiempo = 1; ; tiempo++) {
+        sleep(1);
+
+        /* Desde los 30 segundos, cada 5 segundos: eliminar un archivo y simular un acceso */
+        if (tiempo >= 30 && tiempo % 5 == 0) {
+            printf("[t=%ds]\n", tiempo);
+            eliminar_archivo_aleatorio();
+            simular_acceso();
+            mostrar_estado_disco();
+            mostrar_mapa_disco();
+            fflush(stdout);
+        }
+
+        /* Cada 2 segundos: crear un archivo nuevo */
+        if (tiempo % 2 == 0) {
+            if (!crear_archivo(tiempo, min_kb, max_kb, &sig_id, motivo_fin)) {
+                fflush(stdout);
+                break;
+            }
+            fflush(stdout);
+        }
+    }
+
+    mostrar_estadisticas(motivo_fin);
+
+    /* Liberar toda la memoria antes de salir */
+    for (int i = 0; i < cant_archivos; i++) {
+        if (archivos[i].activo) {
+            liberar_archivo(&archivos[i]);
+        }
+    }
+    free(archivos);
+    free(disco);
+    free(siguiente_bloque);
+    free(tipo_bloque);
+
+    return 0;
+}
+
